@@ -7,6 +7,7 @@ import {
   CUTS,
   generateMasterTimeline,
   type CookerType,
+  type CookStyle,
   type CutId,
   type MeatItem,
   type SmokerTemp,
@@ -41,6 +42,7 @@ export default function App() {
     );
   });
 
+  const [cookStyle, setCookStyle] = useState<CookStyle>(initialShared?.cookStyle ?? 'regular');
   const [smokerTemp, setSmokerTemp] = useState<SmokerTemp>(initialShared?.smokerTemp ?? 250);
   const [cookerType, setCookerType] = useState<CookerType>(initialShared?.cookerType ?? 'offset');
   const [coldStart, setColdStart] = useState<boolean>(initialShared?.coldStart ?? false);
@@ -54,7 +56,7 @@ export default function App() {
   const [showLogs, setShowLogs] = useState(false);
 
   useEffect(() => {
-    document.title = `${BRAND.appName} — ${BRAND.tagline}`;
+    document.title = BRAND.appName;
   }, []);
 
   useEffect(() => {
@@ -126,13 +128,15 @@ export default function App() {
       cookerType,
       serveTime: serveDate,
       coldStart,
+      cookStyle,
     });
-  }, [items, smokerTemp, cookerType, serveDate, coldStart]);
+  }, [items, smokerTemp, cookerType, serveDate, coldStart, cookStyle]);
 
   const cookerLabel = COOKER_PREHEAT_MINUTES[cookerType].label;
+  const displaySmokerTemp = cookStyle === 'hot_and_fast' ? 300 : smokerTemp;
 
   const handleShareLink = async (): Promise<boolean> => {
-    const url = buildShareUrl({ items, smokerTemp, cookerType, serveInput, coldStart });
+    const url = buildShareUrl({ items, smokerTemp, cookerType, serveInput, coldStart, cookStyle });
     try {
       await navigator.clipboard.writeText(url);
       return true;
@@ -149,12 +153,14 @@ export default function App() {
 
   const handleSaveLog = () => {
     const startTag = coldStart ? 'Cold Start' : 'Clean Smoke';
+    const styleTag = cookStyle === 'hot_and_fast' ? 'Hot & Fast' : `${smokerTemp}°F`;
     const updated = saveCookLog({
       title: plan.summaryLabel,
-      notes: logNotes.trim() || `${cookerLabel} @ ${smokerTemp}°F (${startTag})`,
+      notes: logNotes.trim() || `${cookerLabel} · ${styleTag} (${startTag})`,
       smokerTemp,
       cookerType,
       coldStart,
+      cookStyle,
       items,
     });
     setLogs(updated);
@@ -167,6 +173,7 @@ export default function App() {
     setSmokerTemp(log.smokerTemp);
     setCookerType(log.cookerType);
     setColdStart(Boolean(log.coldStart));
+    setCookStyle(log.cookStyle ?? 'regular');
   };
 
   const handleDeleteLog = (id: string) => {
@@ -177,20 +184,15 @@ export default function App() {
     <div className="min-h-screen bg-stone-100 text-stone-950 dark:bg-stone-950 dark:text-stone-100 transition-colors">
       <header className="sticky top-0 z-10 border-b-2 border-stone-300 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 backdrop-blur">
         <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-3">
-          <div>
-            <h1 className="text-xl font-black tracking-tight text-orange-700 dark:text-orange-400">
-              {BRAND.appName}
-            </h1>
-            <p className="text-xs font-medium text-stone-600 dark:text-stone-400">
-              {BRAND.tagline}
-            </p>
-          </div>
+          <h1 className="text-xl font-black tracking-tight text-orange-700 dark:text-orange-400">
+            {BRAND.appName}
+          </h1>
           <button
             type="button"
             onClick={() => setTheme((p) => (p === 'sunlight' ? 'night' : 'sunlight'))}
             className="rounded-lg border-2 border-stone-900 dark:border-stone-500 px-3 py-1.5 text-xs font-bold uppercase tracking-wide active:scale-95"
           >
-            {theme === 'sunlight' ? '🌙 4 AM' : '☀️ Sun'}
+            {theme === 'sunlight' ? '🌙 Dark Mode' : '☀️ Light Mode'}
           </button>
         </div>
       </header>
@@ -278,31 +280,69 @@ export default function App() {
             })}
           </div>
 
-          {/* Smoker Temp */}
+          {/* Recipe Style (Regular vs Hot & Fast) */}
           <div>
             <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-              Smoker Temp
+              Recipe Style
             </label>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
-              {SMOKER_TEMPS.map((temp) => {
-                const active = smokerTemp === temp;
-                return (
-                  <button
-                    key={temp}
-                    type="button"
-                    onClick={() => setSmokerTemp(temp)}
-                    className={`rounded-xl border-2 py-2.5 text-sm font-extrabold transition-colors active:scale-95 ${
-                      active
-                        ? 'border-orange-600 bg-orange-600 text-white'
-                        : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                    }`}
-                  >
-                    {temp}°F
-                  </button>
-                );
-              })}
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setCookStyle('regular')}
+                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                  cookStyle === 'regular'
+                    ? 'border-orange-600 bg-orange-600 text-white'
+                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                }`}
+              >
+                🐢 Regular (Low & Slow)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCookStyle('hot_and_fast')}
+                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                  cookStyle === 'hot_and_fast'
+                    ? 'border-orange-600 bg-orange-600 text-white'
+                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                }`}
+              >
+                🔥 Hot & Fast (~8 hr Brisket)
+              </button>
             </div>
           </div>
+
+          {/* Smoker Temp (Regular) or Dynamic Temp Callout (Hot & Fast) */}
+          {cookStyle === 'regular' ? (
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                Smoker Temp
+              </label>
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                {SMOKER_TEMPS.map((temp) => {
+                  const active = smokerTemp === temp;
+                  return (
+                    <button
+                      key={temp}
+                      type="button"
+                      onClick={() => setSmokerTemp(temp)}
+                      className={`rounded-xl border-2 py-2.5 text-sm font-extrabold transition-colors active:scale-95 ${
+                        active
+                          ? 'border-orange-600 bg-orange-600 text-white'
+                          : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                      }`}
+                    >
+                      {temp}°F
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-orange-300 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 px-3 py-2.5 text-xs font-semibold text-orange-950 dark:text-orange-200">
+              <span className="font-extrabold">Dynamic Pit Temps:</span> Starts at 275°F–300°F, then
+              bumps to 325°F at the wrap/stall to finish fast.
+            </div>
+          )}
 
           {/* Start Method (Clean Smoke vs Cold Start) */}
           <div>
@@ -377,7 +417,7 @@ export default function App() {
         {/* Master Visual Timeline */}
         <TimelineView
           summaryLabel={plan.summaryLabel}
-          smokerTemp={smokerTemp}
+          smokerTemp={displaySmokerTemp}
           cookerLabel={cookerLabel}
           serveDate={serveDate}
           totalMinutes={plan.totalMinutes}

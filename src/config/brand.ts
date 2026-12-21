@@ -1,6 +1,5 @@
 export const BRAND = {
-  appName: "Emberback",
-  tagline: "Reverse-engineered BBQ timelines.",
+  appName: "EmberBack",
   supportEmail: "hello@emberback.app",
   proPriceDisplay: "$7",
 } as const;

@@ -2,6 +2,7 @@ import {
   COOKER_PREHEAT_MINUTES,
   CUTS,
   type CookerType,
+  type CookStyle,
   type CutId,
   type MeatItem,
   type SmokerTemp,
@@ -13,6 +14,7 @@ export interface SharedCookState {
   cookerType: CookerType;
   serveInput: string;
   coldStart: boolean;
+  cookStyle: CookStyle;
 }
 
 export function buildShareUrl(state: SharedCookState): string {
@@ -23,6 +25,9 @@ export function buildShareUrl(state: SharedCookState): string {
   url.searchParams.set('d', state.serveInput);
   if (state.coldStart) {
     url.searchParams.set('cs', '1');
+  }
+  if (state.cookStyle === 'hot_and_fast') {
+    url.searchParams.set('s', 'hf');
   }
   url.searchParams.set(
     'm',
@@ -72,6 +77,7 @@ export function parseShareUrl(): Partial<SharedCookState> | null {
   }
 
   result.coldStart = params.get('cs') === '1';
+  result.cookStyle = params.get('s') === 'hf' ? 'hot_and_fast' : 'regular';
 
   return result;
 }

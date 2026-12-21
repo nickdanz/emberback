@@ -1,4 +1,4 @@
-import type { CookerType, MeatItem, SmokerTemp } from '../engine/bbqMath';
+import type { CookerType, CookStyle, MeatItem, SmokerTemp } from '../engine/bbqMath';
 
 export interface CookLog {
   id: string;
@@ -8,6 +8,7 @@ export interface CookLog {
   smokerTemp: SmokerTemp;
   cookerType: CookerType;
   coldStart?: boolean;
+  cookStyle?: CookStyle;
   items: MeatItem[];
 }
 
