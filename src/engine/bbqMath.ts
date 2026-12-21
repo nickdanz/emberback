@@ -20,6 +20,7 @@ export interface CookInput {
   smokerTemp: SmokerTemp;
   cookerType: CookerType;
   serveTime: Date;
+  coldStart?: boolean;
 }
 
 export interface TimelineStep {
@@ -143,6 +144,7 @@ export function generateReverseTimeline(input: CookInput): {
 } {
   const cut = CUTS[input.cutId];
   const cooker = COOKER_PREHEAT_MINUTES[input.cookerType];
+  const preheatMinutes = input.coldStart ? 0 : cooker.minutes;
 
   const clampedWeight = Math.min(cut.maxWeight, Math.max(cut.minWeight, input.weightLbs));
   const wasWeightClamped = clampedWeight !== input.weightLbs;
@@ -155,14 +157,18 @@ export function generateReverseTimeline(input: CookInput): {
   const sliceTime = addMinutes(serveTime, -cut.sliceMinutes);
   const pullTime = addMinutes(sliceTime, -cut.restMinutes);
   const meatOnTime = addMinutes(pullTime, -cookMinutes);
-  const fireStartTime = addMinutes(meatOnTime, -cooker.minutes);
+  const fireStartTime = addMinutes(meatOnTime, -preheatMinutes);
 
   const steps: TimelineStep[] = [
     {
       id: 'fire-start',
       time: fireStartTime,
-      title: `Fire up the ${cooker.label}`,
-      detail: `Stabilize chamber at ${input.smokerTemp}°F with clean blue smoke (~${cooker.minutes} min).`,
+      title: input.coldStart
+        ? `Cold Start: Light ${cooker.label}`
+        : `Fire up the ${cooker.label}`,
+      detail: input.coldStart
+        ? `Light the fire and load the pit immediately (0 min preheat) as chamber climbs to ${input.smokerTemp}°F.`
+        : `Stabilize chamber at ${input.smokerTemp}°F with clean blue smoke (~${cooker.minutes} min).`,
     },
     {
       id: 'meat-on',
@@ -258,7 +264,7 @@ export function generateReverseTimeline(input: CookInput): {
     }
   );
 
-  const totalMinutes = cooker.minutes + cookMinutes + cut.restMinutes + cut.sliceMinutes;
+  const totalMinutes = preheatMinutes + cookMinutes + cut.restMinutes + cut.sliceMinutes;
   return { steps, totalMinutes, clampedWeight, wasWeightClamped };
 }
 
@@ -267,14 +273,16 @@ export function generateMasterTimeline(params: {
   smokerTemp: SmokerTemp;
   cookerType: CookerType;
   serveTime: Date;
+  coldStart?: boolean;
 }): {
   steps: TimelineStep[];
   totalMinutes: number;
   anyWeightClamped: boolean;
   summaryLabel: string;
 } {
-  const { items, smokerTemp, cookerType, serveTime } = params;
+  const { items, smokerTemp, cookerType, serveTime, coldStart = false } = params;
   const cooker = COOKER_PREHEAT_MINUTES[cookerType];
+  const preheatMinutes = coldStart ? 0 : cooker.minutes;
 
   const activeItems = items.length > 0 ? items : [{ id: 'default', cutId: 'brisket' as CutId, weightLbs: 14 }];
   const isMulti = activeItems.length > 1;
@@ -293,6 +301,7 @@ export function generateMasterTimeline(params: {
       smokerTemp,
       cookerType,
       serveTime,
+      coldStart,
     });
 
     if (single.wasWeightClamped) anyWeightClamped = true;
@@ -313,7 +322,7 @@ export function generateMasterTimeline(params: {
     }
   });
 
-  const fireStartTime = addMinutes(earliestMeatOn, -cooker.minutes);
+  const fireStartTime = addMinutes(earliestMeatOn, -preheatMinutes);
 
   mergedSteps.sort((a, b) => a.time.getTime() - b.time.getTime());
 
@@ -321,8 +330,12 @@ export function generateMasterTimeline(params: {
     {
       id: 'master-fire-start',
       time: fireStartTime,
-      title: `Fire up the ${cooker.label}`,
-      detail: `Stabilize chamber at ${smokerTemp}°F with clean blue smoke (~${cooker.minutes} min).`,
+      title: coldStart
+        ? `Cold Start: Light ${cooker.label} & Load Pit`
+        : `Fire up the ${cooker.label}`,
+      detail: coldStart
+        ? `Meat goes on immediately as the fire lights (0 min preheat) to maximize early smoke flavor while coming up to ${smokerTemp}°F.`
+        : `Stabilize chamber at ${smokerTemp}°F with clean blue smoke (~${cooker.minutes} min).`,
     },
     ...mergedSteps,
     {

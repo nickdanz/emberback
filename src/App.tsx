@@ -43,6 +43,7 @@ export default function App() {
 
   const [smokerTemp, setSmokerTemp] = useState<SmokerTemp>(initialShared?.smokerTemp ?? 250);
   const [cookerType, setCookerType] = useState<CookerType>(initialShared?.cookerType ?? 'offset');
+  const [coldStart, setColdStart] = useState<boolean>(initialShared?.coldStart ?? false);
   const [serveInput, setServeInput] = useState<string>(
     initialShared?.serveInput ?? getDefaultServeInput()
   );
@@ -124,13 +125,14 @@ export default function App() {
       smokerTemp,
       cookerType,
       serveTime: serveDate,
+      coldStart,
     });
-  }, [items, smokerTemp, cookerType, serveDate]);
+  }, [items, smokerTemp, cookerType, serveDate, coldStart]);
 
   const cookerLabel = COOKER_PREHEAT_MINUTES[cookerType].label;
 
   const handleShareLink = async (): Promise<boolean> => {
-    const url = buildShareUrl({ items, smokerTemp, cookerType, serveInput });
+    const url = buildShareUrl({ items, smokerTemp, cookerType, serveInput, coldStart });
     try {
       await navigator.clipboard.writeText(url);
       return true;
@@ -146,11 +148,13 @@ export default function App() {
   };
 
   const handleSaveLog = () => {
+    const startTag = coldStart ? 'Cold Start' : 'Clean Smoke';
     const updated = saveCookLog({
       title: plan.summaryLabel,
-      notes: logNotes.trim() || `${cookerLabel} @ ${smokerTemp}°F`,
+      notes: logNotes.trim() || `${cookerLabel} @ ${smokerTemp}°F (${startTag})`,
       smokerTemp,
       cookerType,
+      coldStart,
       items,
     });
     setLogs(updated);
@@ -162,6 +166,7 @@ export default function App() {
     setItems(log.items);
     setSmokerTemp(log.smokerTemp);
     setCookerType(log.cookerType);
+    setColdStart(Boolean(log.coldStart));
   };
 
   const handleDeleteLog = (id: string) => {
@@ -296,6 +301,37 @@ export default function App() {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Start Method (Clean Smoke vs Cold Start) */}
+          <div>
+            <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+              Start Method
+            </label>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setColdStart(false)}
+                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                  !coldStart
+                    ? 'border-orange-600 bg-orange-600 text-white'
+                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                }`}
+              >
+                🔥 Clean Smoke (+{COOKER_PREHEAT_MINUTES[cookerType].minutes}m)
+              </button>
+              <button
+                type="button"
+                onClick={() => setColdStart(true)}
+                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                  coldStart
+                    ? 'border-orange-600 bg-orange-600 text-white'
+                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                }`}
+              >
+                ❄️ Cold Start (0m preheat)
+              </button>
             </div>
           </div>
 

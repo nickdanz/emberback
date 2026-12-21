@@ -12,6 +12,7 @@ export interface SharedCookState {
   smokerTemp: SmokerTemp;
   cookerType: CookerType;
   serveInput: string;
+  coldStart: boolean;
 }
 
 export function buildShareUrl(state: SharedCookState): string {
@@ -20,6 +21,9 @@ export function buildShareUrl(state: SharedCookState): string {
   url.searchParams.set('t', String(state.smokerTemp));
   url.searchParams.set('c', state.cookerType);
   url.searchParams.set('d', state.serveInput);
+  if (state.coldStart) {
+    url.searchParams.set('cs', '1');
+  }
   url.searchParams.set(
     'm',
     state.items.map((item) => `${item.cutId}:${item.weightLbs}`).join(',')
@@ -66,6 +70,8 @@ export function parseShareUrl(): Partial<SharedCookState> | null {
   if (dParam && !Number.isNaN(new Date(dParam).getTime())) {
     result.serveInput = dParam;
   }
+
+  result.coldStart = params.get('cs') === '1';
 
   return result;
 }

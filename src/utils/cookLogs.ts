@@ -7,6 +7,7 @@ export interface CookLog {
   notes: string;
   smokerTemp: SmokerTemp;
   cookerType: CookerType;
+  coldStart?: boolean;
   items: MeatItem[];
 }
 
