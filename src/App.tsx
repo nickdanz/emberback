@@ -42,10 +42,12 @@ export default function App() {
     );
   });
 
-  const [cookStyle, setCookStyle] = useState<CookStyle>(initialShared?.cookStyle ?? 'regular');
+  const [cookStyle, setCookStyle] = useState<CookStyle>(
+    initialShared?.cookStyle ?? 'hot_and_fast'
+  );
   const [smokerTemp, setSmokerTemp] = useState<SmokerTemp>(initialShared?.smokerTemp ?? 250);
   const [cookerType, setCookerType] = useState<CookerType>(initialShared?.cookerType ?? 'offset');
-  const [coldStart, setColdStart] = useState<boolean>(initialShared?.coldStart ?? false);
+  const [coldStart, setColdStart] = useState<boolean>(initialShared?.coldStart ?? true);
   const [serveInput, setServeInput] = useState<string>(
     initialShared?.serveInput ?? getDefaultServeInput()
   );
@@ -306,7 +308,7 @@ export default function App() {
                     : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
                 }`}
               >
-                🔥 Hot & Fast (~8 hr Brisket)
+                🔥 Hot & Fast
               </button>
             </div>
           </div>
