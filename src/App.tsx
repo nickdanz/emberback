@@ -282,23 +282,12 @@ export default function App() {
             })}
           </div>
 
-          {/* Recipe Style (Regular vs Hot & Fast) */}
+          {/* Recipe Style (Hot & Fast vs Regular) */}
           <div>
             <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
               Recipe Style
             </label>
             <div className="mt-1.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setCookStyle('regular')}
-                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
-                  cookStyle === 'regular'
-                    ? 'border-orange-600 bg-orange-600 text-white'
-                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                }`}
-              >
-                🐢 Regular (Low & Slow)
-              </button>
               <button
                 type="button"
                 onClick={() => setCookStyle('hot_and_fast')}
@@ -309,6 +298,17 @@ export default function App() {
                 }`}
               >
                 🔥 Hot & Fast
+              </button>
+              <button
+                type="button"
+                onClick={() => setCookStyle('regular')}
+                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                  cookStyle === 'regular'
+                    ? 'border-orange-600 bg-orange-600 text-white'
+                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                }`}
+              >
+                🐢 Regular (Low & Slow)
               </button>
             </div>
           </div>
@@ -346,23 +346,12 @@ export default function App() {
             </div>
           )}
 
-          {/* Start Method (Clean Smoke vs Cold Start) */}
+          {/* Start Method (Cold Start vs Clean Smoke) */}
           <div>
             <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
               Start Method
             </label>
             <div className="mt-1.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setColdStart(false)}
-                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
-                  !coldStart
-                    ? 'border-orange-600 bg-orange-600 text-white'
-                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                }`}
-              >
-                🔥 Clean Smoke (+{COOKER_PREHEAT_MINUTES[cookerType].minutes}m)
-              </button>
               <button
                 type="button"
                 onClick={() => setColdStart(true)}
@@ -373,6 +362,17 @@ export default function App() {
                 }`}
               >
                 ❄️ Cold Start (0m preheat)
+              </button>
+              <button
+                type="button"
+                onClick={() => setColdStart(false)}
+                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                  !coldStart
+                    ? 'border-orange-600 bg-orange-600 text-white'
+                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                }`}
+              >
+                🔥 Clean Smoke (+{COOKER_PREHEAT_MINUTES[cookerType].minutes}m)
               </button>
             </div>
           </div>
