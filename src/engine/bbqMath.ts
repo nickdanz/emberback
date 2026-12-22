@@ -633,7 +633,7 @@ export function generateMasterTimeline(params: {
       isUnrealistic = true;
     } else {
       calculatedPitTemp = ratioToPitTemp(availableCookMinutes / anchorBase250);
-      if (calculatedPitTemp >= 400) {
+      if (calculatedPitTemp >= 375) {
         isUnrealistic = true;
       }
     }

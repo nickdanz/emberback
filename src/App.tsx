@@ -16,6 +16,7 @@ import {
 } from './engine/bbqMath';
 import { buildShareUrl, parseShareUrl } from './utils/shareUrl';
 import { deleteCookLog, loadCookLogs, saveCookLog, type CookLog } from './utils/cookLogs';
+import { loadLiveCookState, saveLiveCookState, type LiveCookState } from './utils/liveCook';
 
 type ThemeMode = 'sunlight' | 'night';
 
@@ -61,6 +62,10 @@ export default function App() {
     initialShared?.serveInput ?? getDefaultServeInput()
   );
 
+  // Live Cook Mode state
+  const [liveState, setLiveState] = useState<LiveCookState>(() => loadLiveCookState());
+  const [showInputsInLive, setShowInputsInLive] = useState(false);
+
   // Saved Cook Logs state
   const [logs, setLogs] = useState<CookLog[]>(() => loadCookLogs());
   const [logNotes, setLogNotes] = useState('');
@@ -75,6 +80,43 @@ export default function App() {
     root.classList.toggle('dark', theme === 'night');
     localStorage.setItem('emberback-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    saveLiveCookState(liveState);
+  }, [liveState]);
+
+  const handleToggleLive = () => {
+    setLiveState((prev) => {
+      const nextLive = !prev.isLive;
+      if (nextLive) setShowInputsInLive(false);
+      return { ...prev, isLive: nextLive };
+    });
+  };
+
+  const handleToggleStep = (stepId: string) => {
+    setLiveState((prev) => {
+      const exists = prev.completedIds.includes(stepId);
+      const completedIds = exists
+        ? prev.completedIds.filter((id) => id !== stepId)
+        : [...prev.completedIds, stepId];
+      return { ...prev, completedIds };
+    });
+  };
+
+  const handleShiftTime = (deltaMinutes: number) => {
+    setLiveState((prev) => ({
+      ...prev,
+      shiftMinutes: prev.shiftMinutes + deltaMinutes,
+    }));
+  };
+
+  const handleResetLive = () => {
+    setLiveState((prev) => ({
+      ...prev,
+      completedIds: [],
+      shiftMinutes: 0,
+    }));
+  };
 
   const updateItemCut = (id: string, nextCut: CutId) => {
     setItems((prev) =>
@@ -230,9 +272,16 @@ export default function App() {
     <div className="min-h-screen bg-stone-100 text-stone-950 dark:bg-stone-950 dark:text-stone-100 transition-colors">
       <header className="sticky top-0 z-10 border-b-2 border-stone-300 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 backdrop-blur">
         <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-3">
-          <h1 className="text-xl font-black tracking-tight text-orange-700 dark:text-orange-400">
-            {BRAND.appName}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-black tracking-tight text-orange-700 dark:text-orange-400">
+              {BRAND.appName}
+            </h1>
+            {liveState.isLive && (
+              <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                Live
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setTheme((p) => (p === 'sunlight' ? 'night' : 'sunlight'))}
@@ -244,302 +293,318 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-xl space-y-5 px-4 py-5 pb-12">
+        {/* Collapsible Toggle when Live Cook Mode is active */}
+        {liveState.isLive && (
+          <button
+            type="button"
+            onClick={() => setShowInputsInLive((v) => !v)}
+            className="flex w-full items-center justify-between rounded-xl border-2 border-stone-300 dark:border-stone-800 bg-white dark:bg-stone-900 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-stone-700 dark:text-stone-300 active:scale-[0.99]"
+          >
+            <span>⚙️ Cook Setup ({items.length} cut{items.length > 1 ? 's' : ''})</span>
+            <span className="text-orange-700 dark:text-orange-400">
+              {showInputsInLive ? 'Hide ▲' : 'Edit ▼'}
+            </span>
+          </button>
+        )}
+
         {/* Input Card */}
-        <section className="rounded-2xl border-2 border-stone-300 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-4 shadow-xs">
-          {/* Multi-Meat List */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-                Meats on the Pit ({items.length}/4)
-              </label>
-              {items.length < 4 && (
-                <button
-                  type="button"
-                  onClick={addMeatItem}
-                  className="rounded-lg bg-orange-100 dark:bg-orange-950 px-2.5 py-1 text-xs font-extrabold text-orange-800 dark:text-orange-300 active:scale-95"
-                >
-                  + Sync Another Meat
-                </button>
-              )}
-            </div>
+        {(!liveState.isLive || showInputsInLive) && (
+          <section className="rounded-2xl border-2 border-stone-300 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-4 shadow-xs">
+            {/* Multi-Meat List */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                  Meats on the Pit ({items.length}/4)
+                </label>
+                {items.length < 4 && (
+                  <button
+                    type="button"
+                    onClick={addMeatItem}
+                    className="rounded-lg bg-orange-100 dark:bg-orange-950 px-2.5 py-1 text-xs font-extrabold text-orange-800 dark:text-orange-300 active:scale-95"
+                  >
+                    + Sync Another Meat
+                  </button>
+                )}
+              </div>
 
-            {items.map((item, idx) => {
-              const cut = CUTS[item.cutId];
-              return (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 space-y-2.5"
-                >
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={item.cutId}
-                      onChange={(e) => updateItemCut(item.id, e.target.value as CutId)}
-                      className="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-2 text-sm font-bold"
-                    >
-                      {Object.values(CUTS).map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+              {items.map((item, idx) => {
+                const cut = CUTS[item.cutId];
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 p-3 space-y-2.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={item.cutId}
+                        onChange={(e) => updateItemCut(item.id, e.target.value as CutId)}
+                        className="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-2 text-sm font-bold"
+                      >
+                        {Object.values(CUTS).map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
 
-                    {items.length > 1 && (
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeMeatItem(item.id)}
+                          aria-label={`Remove meat ${idx + 1}`}
+                          className="shrink-0 rounded-lg border border-stone-300 dark:border-stone-700 px-2.5 py-2 text-xs font-extrabold text-stone-600 dark:text-stone-400 hover:text-red-600"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => removeMeatItem(item.id)}
-                        aria-label={`Remove meat ${idx + 1}`}
-                        className="shrink-0 rounded-lg border border-stone-300 dark:border-stone-700 px-2.5 py-2 text-xs font-extrabold text-stone-600 dark:text-stone-400 hover:text-red-600"
+                        onClick={() => adjustItemWeight(item.id, -0.5)}
+                        className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-lg font-black active:scale-95"
                       >
-                        ✕
+                        −
                       </button>
-                    )}
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={cut.minWeight}
+                        max={cut.maxWeight}
+                        value={item.weightLbs}
+                        onChange={(e) => updateItemWeight(item.id, parseFloat(e.target.value))}
+                        className="h-10 w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 text-center text-sm font-extrabold"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => adjustItemWeight(item.id, 0.5)}
+                        className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-lg font-black active:scale-95"
+                      >
+                        +
+                      </button>
+                      <span className="text-xs font-bold text-stone-500">lbs</span>
+                    </div>
                   </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => adjustItemWeight(item.id, -0.5)}
-                      className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-lg font-black active:scale-95"
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min={cut.minWeight}
-                      max={cut.maxWeight}
-                      value={item.weightLbs}
-                      onChange={(e) => updateItemWeight(item.id, parseFloat(e.target.value))}
-                      className="h-10 w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 text-center text-sm font-extrabold"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => adjustItemWeight(item.id, 0.5)}
-                      className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-lg font-black active:scale-95"
-                    >
-                      +
-                    </button>
-                    <span className="text-xs font-bold text-stone-500">lbs</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Recipe Style (Hot & Fast, Regular, Dynamic) */}
-          <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-              Recipe Style
-            </label>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setCookStyle('hot_and_fast')}
-                className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
-                  cookStyle === 'hot_and_fast'
-                    ? 'border-orange-600 bg-orange-600 text-white'
-                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                }`}
-              >
-                🔥 Hot & Fast
-              </button>
-              <button
-                type="button"
-                onClick={() => setCookStyle('regular')}
-                className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
-                  cookStyle === 'regular'
-                    ? 'border-orange-600 bg-orange-600 text-white'
-                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                }`}
-              >
-                🐢 Regular
-              </button>
-              <button
-                type="button"
-                onClick={() => setCookStyle('dynamic')}
-                className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
-                  cookStyle === 'dynamic'
-                    ? 'border-orange-600 bg-orange-600 text-white'
-                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                }`}
-              >
-                ⏱️ Dynamic
-              </button>
+                );
+              })}
             </div>
-          </div>
 
-          {/* Style-Specific Controls */}
-          {cookStyle === 'regular' && (
+            {/* Recipe Style (Hot & Fast, Regular, Dynamic) */}
             <div>
               <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-                Smoker Temp
+                Recipe Style
               </label>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
-                {SMOKER_TEMPS.map((temp) => {
-                  const active = smokerTemp === temp;
+                <button
+                  type="button"
+                  onClick={() => setCookStyle('hot_and_fast')}
+                  className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                    cookStyle === 'hot_and_fast'
+                      ? 'border-orange-600 bg-orange-600 text-white'
+                      : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                  }`}
+                >
+                  🔥 Hot & Fast
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCookStyle('regular')}
+                  className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                    cookStyle === 'regular'
+                      ? 'border-orange-600 bg-orange-600 text-white'
+                      : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                  }`}
+                >
+                  🐢 Regular
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCookStyle('dynamic')}
+                  className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                    cookStyle === 'dynamic'
+                      ? 'border-orange-600 bg-orange-600 text-white'
+                      : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                  }`}
+                >
+                  ⏱️ Dynamic
+                </button>
+              </div>
+            </div>
+
+            {/* Style-Specific Controls */}
+            {cookStyle === 'regular' && (
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                  Smoker Temp
+                </label>
+                <div className="mt-1.5 grid grid-cols-3 gap-2">
+                  {SMOKER_TEMPS.map((temp) => {
+                    const active = smokerTemp === temp;
+                    return (
+                      <button
+                        key={temp}
+                        type="button"
+                        onClick={() => setSmokerTemp(temp)}
+                        className={`rounded-xl border-2 py-2.5 text-sm font-extrabold transition-colors active:scale-95 ${
+                          active
+                            ? 'border-orange-600 bg-orange-600 text-white'
+                            : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                        }`}
+                      >
+                        {temp}°F
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {cookStyle === 'hot_and_fast' && (
+              <div className="rounded-xl border border-orange-300 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 px-3 py-2.5 text-xs font-semibold text-orange-950 dark:text-orange-200">
+                <span className="font-extrabold">Dynamic Pit Temps:</span> Starts at 275°F–300°F,
+                then bumps to 325°F at the wrap/stall to finish fast.
+              </div>
+            )}
+
+            {cookStyle === 'dynamic' && (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <label className="text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                    Target Total Cook Time (hrs)
+                  </label>
+                  <span className="text-[11px] font-bold text-orange-700 dark:text-orange-400">
+                    Est. Pit Temp: ~{plan.calculatedPitTemp ?? 275}°F
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => adjustTargetHours(-0.5)}
+                    className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-lg font-black active:scale-95"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={1.5}
+                    max={24}
+                    value={targetTotalHours}
+                    onChange={(e) => setTargetTotalHours(parseFloat(e.target.value))}
+                    className="h-10 w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-2 text-center text-sm font-extrabold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => adjustTargetHours(0.5)}
+                    className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-lg font-black active:scale-95"
+                  >
+                    +
+                  </button>
+                  <span className="text-xs font-bold text-stone-500">hrs</span>
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  Covers the entire cook including minimum rest & slicing.
+                </p>
+              </div>
+            )}
+
+            {/* Wrap Method */}
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                Wrap Method
+              </label>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                {WRAP_ORDER.map((method) => {
+                  const active = wrapMethod === method;
                   return (
                     <button
-                      key={temp}
+                      key={method}
                       type="button"
-                      onClick={() => setSmokerTemp(temp)}
-                      className={`rounded-xl border-2 py-2.5 text-sm font-extrabold transition-colors active:scale-95 ${
+                      onClick={() => setWrapMethod(method)}
+                      className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
                         active
                           ? 'border-orange-600 bg-orange-600 text-white'
                           : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
                       }`}
                     >
-                      {temp}°F
+                      {WRAP_METHODS[method].label}
                     </button>
                   );
                 })}
               </div>
             </div>
-          )}
 
-          {cookStyle === 'hot_and_fast' && (
-            <div className="rounded-xl border border-orange-300 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 px-3 py-2.5 text-xs font-semibold text-orange-950 dark:text-orange-200">
-              <span className="font-extrabold">Dynamic Pit Temps:</span> Starts at 275°F–300°F, then
-              bumps to 325°F at the wrap/stall to finish fast.
+            {/* Start Method (Cold Start vs Clean Smoke) */}
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                Start Method
+              </label>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setColdStart(true)}
+                  className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                    coldStart
+                      ? 'border-orange-600 bg-orange-600 text-white'
+                      : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                  }`}
+                >
+                  ❄️ Cold Start (0m preheat)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setColdStart(false)}
+                  className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                    !coldStart
+                      ? 'border-orange-600 bg-orange-600 text-white'
+                      : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                  }`}
+                >
+                  🔥 Clean Smoke (+{COOKER_PREHEAT_MINUTES[cookerType].minutes}m)
+                </button>
+              </div>
             </div>
-          )}
 
-          {cookStyle === 'dynamic' && (
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between">
-                <label className="text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-                  Target Total Cook Time (hrs)
+            {/* Cooker & Target Serve Time */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                  Cooker Type
                 </label>
-                <span className="text-[11px] font-bold text-orange-700 dark:text-orange-400">
-                  Est. Pit Temp: ~{plan.calculatedPitTemp ?? 275}°F
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => adjustTargetHours(-0.5)}
-                  className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-lg font-black active:scale-95"
+                <select
+                  value={cookerType}
+                  onChange={(e) => setCookerType(e.target.value as CookerType)}
+                  className="mt-1.5 w-full rounded-xl border-2 border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-3 py-2.5 text-sm font-bold"
                 >
-                  −
-                </button>
+                  {Object.entries(COOKER_PREHEAT_MINUTES).map(([key, info]) => (
+                    <option key={key} value={key}>
+                      {info.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                  Target Serve Time
+                </label>
                 <input
-                  type="number"
-                  step="0.5"
-                  min={1.5}
-                  max={24}
-                  value={targetTotalHours}
-                  onChange={(e) => setTargetTotalHours(parseFloat(e.target.value))}
-                  className="h-10 w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-2 text-center text-sm font-extrabold"
+                  type="datetime-local"
+                  value={serveInput}
+                  onChange={(e) => setServeInput(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border-2 border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-3 py-2.5 text-sm font-bold"
                 />
-                <button
-                  type="button"
-                  onClick={() => adjustTargetHours(0.5)}
-                  className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-lg font-black active:scale-95"
-                >
-                  +
-                </button>
-                <span className="text-xs font-bold text-stone-500">hrs</span>
               </div>
-              <p className="text-[11px] text-stone-500">
-                Covers the entire cook including minimum rest & slicing.
+            </div>
+
+            {plan.anyWeightClamped && (
+              <p className="rounded-xl bg-amber-100 dark:bg-amber-950 px-3 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                One or more weights were clamped to safe min/max ranges for accurate math.
               </p>
-            </div>
-          )}
-
-          {/* Wrap Method */}
-          <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-              Wrap Method
-            </label>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              {WRAP_ORDER.map((method) => {
-                const active = wrapMethod === method;
-                return (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => setWrapMethod(method)}
-                    className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
-                      active
-                        ? 'border-orange-600 bg-orange-600 text-white'
-                        : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                    }`}
-                  >
-                    {WRAP_METHODS[method].label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Start Method (Cold Start vs Clean Smoke) */}
-          <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-              Start Method
-            </label>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setColdStart(true)}
-                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
-                  coldStart
-                    ? 'border-orange-600 bg-orange-600 text-white'
-                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                }`}
-              >
-                ❄️ Cold Start (0m preheat)
-              </button>
-              <button
-                type="button"
-                onClick={() => setColdStart(false)}
-                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
-                  !coldStart
-                    ? 'border-orange-600 bg-orange-600 text-white'
-                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
-                }`}
-              >
-                🔥 Clean Smoke (+{COOKER_PREHEAT_MINUTES[cookerType].minutes}m)
-              </button>
-            </div>
-          </div>
-
-          {/* Cooker & Target Serve Time */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-                Cooker Type
-              </label>
-              <select
-                value={cookerType}
-                onChange={(e) => setCookerType(e.target.value as CookerType)}
-                className="mt-1.5 w-full rounded-xl border-2 border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-3 py-2.5 text-sm font-bold"
-              >
-                {Object.entries(COOKER_PREHEAT_MINUTES).map(([key, info]) => (
-                  <option key={key} value={key}>
-                    {info.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-                Target Serve Time
-              </label>
-              <input
-                type="datetime-local"
-                value={serveInput}
-                onChange={(e) => setServeInput(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border-2 border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-3 py-2.5 text-sm font-bold"
-              />
-            </div>
-          </div>
-
-          {plan.anyWeightClamped && (
-            <p className="rounded-xl bg-amber-100 dark:bg-amber-950 px-3 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">
-              One or more weights were clamped to safe min/max ranges for accurate math.
-            </p>
-          )}
-        </section>
+            )}
+          </section>
+        )}
 
         {/* Master Visual Timeline */}
         <TimelineView
@@ -552,6 +617,13 @@ export default function App() {
           isUnrealistic={plan.isUnrealistic}
           warningMessage={plan.warningMessage}
           onShareLink={handleShareLink}
+          isLive={liveState.isLive}
+          completedIds={liveState.completedIds}
+          shiftMinutes={liveState.shiftMinutes}
+          onToggleLive={handleToggleLive}
+          onToggleStep={handleToggleStep}
+          onShiftTime={handleShiftTime}
+          onResetLive={handleResetLive}
         />
 
         {/* Saved Cook Logs */}
