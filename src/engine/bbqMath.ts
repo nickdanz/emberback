@@ -3,7 +3,10 @@ export type CutId =
   | 'pork_butt'
   | 'ribs'
   | 'burnt_ends'
-  | 'turkey_breast';
+  | 'turkey_breast'
+  | 'pork_belly_brisket'
+  | 'beef_ribs'
+  | 'chuck_roast';
 
 export type SmokerTemp = 225 | 250 | 275;
 export type CookerType = 'offset' | 'kettle' | 'pellet' | 'kamado';
@@ -93,6 +96,42 @@ export const CUTS: Record<CutId, CutConfig> = {
     baseCookMinutesAt250: (w) => Math.round(w * 65),
     hotAndFastCookMinutes: (w) => Math.round(312 + w * 12),
   },
+  beef_ribs: {
+    id: 'beef_ribs',
+    name: 'Beef Plate Ribs (Dino)',
+    shortName: 'Beef Ribs',
+    defaultWeight: 5,
+    minWeight: 3,
+    maxWeight: 10,
+    hasStall: true,
+    supportsWrap: true,
+    stallTempF: '~165°F',
+    pullTempF: '~203°F (probe tender)',
+    pullTempNum: 203,
+    restMinutes: 60,
+    minRestMinutes: 30,
+    sliceMinutes: 10,
+    baseCookMinutesAt250: (w) => Math.round(240 + w * 40),
+    hotAndFastCookMinutes: (w) => Math.round(160 + w * 24),
+  },
+  chuck_roast: {
+    id: 'chuck_roast',
+    name: "Chuck Roast (Poor Man's Brisket)",
+    shortName: 'Chuck Roast',
+    defaultWeight: 4,
+    minWeight: 2,
+    maxWeight: 8,
+    hasStall: true,
+    supportsWrap: true,
+    stallTempF: '~165°F',
+    pullTempF: '~203°F (probe tender)',
+    pullTempNum: 203,
+    restMinutes: 60,
+    minRestMinutes: 30,
+    sliceMinutes: 10,
+    baseCookMinutesAt250: (w) => Math.round(180 + w * 50),
+    hotAndFastCookMinutes: (w) => Math.round(120 + w * 30),
+  },
   pork_butt: {
     id: 'pork_butt',
     name: 'Pork Butt / Shoulder',
@@ -110,6 +149,24 @@ export const CUTS: Record<CutId, CutConfig> = {
     sliceMinutes: 15,
     baseCookMinutesAt250: (w) => Math.round(w * 70),
     hotAndFastCookMinutes: (w) => Math.round(210 + w * 15),
+  },
+  pork_belly_brisket: {
+    id: 'pork_belly_brisket',
+    name: 'Pork Belly Brisket',
+    shortName: 'Pork Belly',
+    defaultWeight: 5,
+    minWeight: 2,
+    maxWeight: 10,
+    hasStall: true,
+    supportsWrap: true,
+    stallTempF: '~165°F',
+    pullTempF: '~200°F (probe tender)',
+    pullTempNum: 200,
+    restMinutes: 45,
+    minRestMinutes: 30,
+    sliceMinutes: 10,
+    baseCookMinutesAt250: (w) => Math.round(150 + w * 35),
+    hotAndFastCookMinutes: (w) => Math.round(110 + w * 20),
   },
   ribs: {
     id: 'ribs',
