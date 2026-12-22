@@ -45,6 +45,9 @@ export default function App() {
   const [cookStyle, setCookStyle] = useState<CookStyle>(
     initialShared?.cookStyle ?? 'hot_and_fast'
   );
+  const [targetTotalHours, setTargetTotalHours] = useState<number>(
+    initialShared?.targetTotalHours ?? 10
+  );
   const [smokerTemp, setSmokerTemp] = useState<SmokerTemp>(initialShared?.smokerTemp ?? 250);
   const [cookerType, setCookerType] = useState<CookerType>(initialShared?.cookerType ?? 'offset');
   const [coldStart, setColdStart] = useState<boolean>(initialShared?.coldStart ?? true);
@@ -98,6 +101,14 @@ export default function App() {
     );
   };
 
+  const adjustTargetHours = (delta: number) => {
+    setTargetTotalHours((prev) => {
+      const base = Number.isFinite(prev) ? prev : 10;
+      const next = Math.round((base + delta) * 2) / 2;
+      return Math.min(24, Math.max(1.5, next));
+    });
+  };
+
   const addMeatItem = () => {
     if (items.length >= 4) return;
     const usedCuts = new Set(items.map((i) => i.cutId));
@@ -131,14 +142,28 @@ export default function App() {
       serveTime: serveDate,
       coldStart,
       cookStyle,
+      targetTotalHours,
     });
-  }, [items, smokerTemp, cookerType, serveDate, coldStart, cookStyle]);
+  }, [items, smokerTemp, cookerType, serveDate, coldStart, cookStyle, targetTotalHours]);
 
   const cookerLabel = COOKER_PREHEAT_MINUTES[cookerType].label;
-  const displaySmokerTemp = cookStyle === 'hot_and_fast' ? 300 : smokerTemp;
+  const displaySmokerTemp =
+    cookStyle === 'dynamic'
+      ? (plan.calculatedPitTemp ?? 275)
+      : cookStyle === 'hot_and_fast'
+        ? 300
+        : smokerTemp;
 
   const handleShareLink = async (): Promise<boolean> => {
-    const url = buildShareUrl({ items, smokerTemp, cookerType, serveInput, coldStart, cookStyle });
+    const url = buildShareUrl({
+      items,
+      smokerTemp,
+      cookerType,
+      serveInput,
+      coldStart,
+      cookStyle,
+      targetTotalHours,
+    });
     try {
       await navigator.clipboard.writeText(url);
       return true;
@@ -155,7 +180,12 @@ export default function App() {
 
   const handleSaveLog = () => {
     const startTag = coldStart ? 'Cold Start' : 'Clean Smoke';
-    const styleTag = cookStyle === 'hot_and_fast' ? 'Hot & Fast' : `${smokerTemp}°F`;
+    const styleTag =
+      cookStyle === 'dynamic'
+        ? `Dynamic ~${targetTotalHours}h`
+        : cookStyle === 'hot_and_fast'
+          ? 'Hot & Fast'
+          : `${smokerTemp}°F`;
     const updated = saveCookLog({
       title: plan.summaryLabel,
       notes: logNotes.trim() || `${cookerLabel} · ${styleTag} (${startTag})`,
@@ -163,6 +193,7 @@ export default function App() {
       cookerType,
       coldStart,
       cookStyle,
+      targetTotalHours,
       items,
     });
     setLogs(updated);
@@ -176,6 +207,7 @@ export default function App() {
     setCookerType(log.cookerType);
     setColdStart(Boolean(log.coldStart));
     setCookStyle(log.cookStyle ?? 'regular');
+    if (log.targetTotalHours) setTargetTotalHours(log.targetTotalHours);
   };
 
   const handleDeleteLog = (id: string) => {
@@ -282,16 +314,16 @@ export default function App() {
             })}
           </div>
 
-          {/* Recipe Style (Hot & Fast vs Regular) */}
+          {/* Recipe Style (Hot & Fast, Regular, Dynamic) */}
           <div>
             <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
               Recipe Style
             </label>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setCookStyle('hot_and_fast')}
-                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
                   cookStyle === 'hot_and_fast'
                     ? 'border-orange-600 bg-orange-600 text-white'
                     : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
@@ -302,19 +334,30 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCookStyle('regular')}
-                className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
                   cookStyle === 'regular'
                     ? 'border-orange-600 bg-orange-600 text-white'
                     : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
                 }`}
               >
-                🐢 Regular (Low & Slow)
+                🐢 Regular
+              </button>
+              <button
+                type="button"
+                onClick={() => setCookStyle('dynamic')}
+                className={`rounded-xl border-2 px-2 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                  cookStyle === 'dynamic'
+                    ? 'border-orange-600 bg-orange-600 text-white'
+                    : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                }`}
+              >
+                ⏱️ Dynamic
               </button>
             </div>
           </div>
 
-          {/* Smoker Temp (Regular) or Dynamic Temp Callout (Hot & Fast) */}
-          {cookStyle === 'regular' ? (
+          {/* Style-Specific Controls */}
+          {cookStyle === 'regular' && (
             <div>
               <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
                 Smoker Temp
@@ -339,10 +382,54 @@ export default function App() {
                 })}
               </div>
             </div>
-          ) : (
+          )}
+
+          {cookStyle === 'hot_and_fast' && (
             <div className="rounded-xl border border-orange-300 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 px-3 py-2.5 text-xs font-semibold text-orange-950 dark:text-orange-200">
               <span className="font-extrabold">Dynamic Pit Temps:</span> Starts at 275°F–300°F, then
               bumps to 325°F at the wrap/stall to finish fast.
+            </div>
+          )}
+
+          {cookStyle === 'dynamic' && (
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <label className="text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                  Target Total Cook Time (hrs)
+                </label>
+                <span className="text-[11px] font-bold text-orange-700 dark:text-orange-400">
+                  Est. Pit Temp: ~{plan.calculatedPitTemp ?? 275}°F
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => adjustTargetHours(-0.5)}
+                  className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-lg font-black active:scale-95"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={1.5}
+                  max={24}
+                  value={targetTotalHours}
+                  onChange={(e) => setTargetTotalHours(parseFloat(e.target.value))}
+                  className="h-10 w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-2 text-center text-sm font-extrabold"
+                />
+                <button
+                  type="button"
+                  onClick={() => adjustTargetHours(0.5)}
+                  className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-lg font-black active:scale-95"
+                >
+                  +
+                </button>
+                <span className="text-xs font-bold text-stone-500">hrs</span>
+              </div>
+              <p className="text-[11px] text-stone-500">
+                Covers the entire cook including minimum rest & slicing.
+              </p>
             </div>
           )}
 
@@ -424,6 +511,8 @@ export default function App() {
           serveDate={serveDate}
           totalMinutes={plan.totalMinutes}
           steps={plan.steps}
+          isUnrealistic={plan.isUnrealistic}
+          warningMessage={plan.warningMessage}
           onShareLink={handleShareLink}
         />
 

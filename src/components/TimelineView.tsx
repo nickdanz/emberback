@@ -11,6 +11,8 @@ interface TimelineViewProps {
   serveDate: Date;
   totalMinutes: number;
   steps: TimelineStep[];
+  isUnrealistic?: boolean;
+  warningMessage?: string;
   onShareLink: () => Promise<boolean>;
 }
 
@@ -28,6 +30,8 @@ export function TimelineView({
   serveDate,
   totalMinutes,
   steps,
+  isUnrealistic = false,
+  warningMessage,
   onShareLink,
 }: TimelineViewProps) {
   const [copied, setCopied] = useState(false);
@@ -80,6 +84,20 @@ export function TimelineView({
 
   return (
     <section className="space-y-4">
+      {/* Dynamic Guardrail Warning Banner */}
+      {warningMessage && (
+        <div
+          className={`rounded-2xl border-2 p-4 text-xs font-bold leading-relaxed ${
+            isUnrealistic
+              ? 'border-red-600 bg-red-50 text-red-950 dark:bg-red-950/60 dark:text-red-200'
+              : 'border-amber-500 bg-amber-50 text-amber-950 dark:bg-amber-950/50 dark:text-amber-200'
+          }`}
+        >
+          {isUnrealistic ? '🚫 ' : '⚠️ '}
+          {warningMessage}
+        </div>
+      )}
+
       {/* Hero Summary Card */}
       <div className="rounded-2xl border-2 border-orange-600 dark:border-orange-500 bg-orange-600 dark:bg-orange-950/80 p-4 text-white shadow-sm">
         <div className="flex items-start justify-between gap-3">
@@ -99,7 +117,7 @@ export function TimelineView({
           </div>
         </div>
         <p className="mt-2 text-xs font-medium text-orange-100 dark:text-orange-200">
-          {summaryLabel} · {cookerLabel} @ {smokerTemp}°F
+          {summaryLabel} · {cookerLabel} @ ~{smokerTemp}°F
         </p>
       </div>
 
@@ -186,14 +204,33 @@ export function TimelineView({
                   {step.detail}
                 </p>
 
+                {/* Hourly Internal Temp Checkpoints inside the card */}
+                {step.hourlyTemps && step.hourlyTemps.length > 0 && (
+                  <div className="mt-3 rounded-xl bg-stone-100 dark:bg-stone-800/70 p-2.5">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                      Hourly Internal Temp Pace
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {step.hourlyTemps.map((cp) => (
+                        <span
+                          key={cp.hour}
+                          className="rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 py-0.5 text-[11px] font-bold text-stone-800 dark:text-stone-200"
+                        >
+                          Hr {cp.hour}: {cp.range}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {step.isStall && (
                   <div className="mt-3 rounded-xl border border-amber-400 dark:border-amber-700 bg-amber-100/80 dark:bg-amber-900/40 px-3 py-2">
                     <p className="text-xs font-extrabold text-amber-950 dark:text-amber-200">
-                      ⚠️ Don&apos;t Panic — The Stall Is Normal
+                      ⚠️ Don't Panic — The Stall Is Normal
                     </p>
                     <p className="mt-0.5 text-[11px] leading-snug text-amber-900 dark:text-amber-300">
-                      Evaporative cooling can hold internal temp flat around 165°F for 2–4 hours.
-                      Resist cranking the heat; wrap once the bark is dark and set.
+                      Evaporative cooling can hold internal temp flat around ~165°F for 2–4 hours.
+                      Wrap once the bark is dark and set.
                     </p>
                   </div>
                 )}

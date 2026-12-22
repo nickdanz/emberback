@@ -9,6 +9,7 @@ export interface CookLog {
   cookerType: CookerType;
   coldStart?: boolean;
   cookStyle?: CookStyle;
+  targetTotalHours?: number;
   items: MeatItem[];
 }
 
