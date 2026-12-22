@@ -5,12 +5,14 @@ import { FaqSection } from './components/FaqSection';
 import {
   COOKER_PREHEAT_MINUTES,
   CUTS,
+  WRAP_METHODS,
   generateMasterTimeline,
   type CookerType,
   type CookStyle,
   type CutId,
   type MeatItem,
   type SmokerTemp,
+  type WrapMethod,
 } from './engine/bbqMath';
 import { buildShareUrl, parseShareUrl } from './utils/shareUrl';
 import { deleteCookLog, loadCookLogs, saveCookLog, type CookLog } from './utils/cookLogs';
@@ -18,6 +20,7 @@ import { deleteCookLog, loadCookLogs, saveCookLog, type CookLog } from './utils/
 type ThemeMode = 'sunlight' | 'night';
 
 const SMOKER_TEMPS: SmokerTemp[] = [225, 250, 275];
+const WRAP_ORDER: WrapMethod[] = ['foil_wrap', 'butcher_paper', 'foil_boat', 'no_wrap'];
 
 function getDefaultServeInput(): string {
   const d = new Date();
@@ -44,6 +47,9 @@ export default function App() {
 
   const [cookStyle, setCookStyle] = useState<CookStyle>(
     initialShared?.cookStyle ?? 'hot_and_fast'
+  );
+  const [wrapMethod, setWrapMethod] = useState<WrapMethod>(
+    initialShared?.wrapMethod ?? 'butcher_paper'
   );
   const [targetTotalHours, setTargetTotalHours] = useState<number>(
     initialShared?.targetTotalHours ?? 10
@@ -142,9 +148,10 @@ export default function App() {
       serveTime: serveDate,
       coldStart,
       cookStyle,
+      wrapMethod,
       targetTotalHours,
     });
-  }, [items, smokerTemp, cookerType, serveDate, coldStart, cookStyle, targetTotalHours]);
+  }, [items, smokerTemp, cookerType, serveDate, coldStart, cookStyle, wrapMethod, targetTotalHours]);
 
   const cookerLabel = COOKER_PREHEAT_MINUTES[cookerType].label;
   const displaySmokerTemp =
@@ -162,6 +169,7 @@ export default function App() {
       serveInput,
       coldStart,
       cookStyle,
+      wrapMethod,
       targetTotalHours,
     });
     try {
@@ -188,11 +196,14 @@ export default function App() {
           : `${smokerTemp}°F`;
     const updated = saveCookLog({
       title: plan.summaryLabel,
-      notes: logNotes.trim() || `${cookerLabel} · ${styleTag} (${startTag})`,
+      notes:
+        logNotes.trim() ||
+        `${cookerLabel} · ${styleTag} · ${WRAP_METHODS[wrapMethod].shortLabel} (${startTag})`,
       smokerTemp,
       cookerType,
       coldStart,
       cookStyle,
+      wrapMethod,
       targetTotalHours,
       items,
     });
@@ -207,6 +218,7 @@ export default function App() {
     setCookerType(log.cookerType);
     setColdStart(Boolean(log.coldStart));
     setCookStyle(log.cookStyle ?? 'regular');
+    setWrapMethod(log.wrapMethod ?? 'butcher_paper');
     if (log.targetTotalHours) setTargetTotalHours(log.targetTotalHours);
   };
 
@@ -432,6 +444,32 @@ export default function App() {
               </p>
             </div>
           )}
+
+          {/* Wrap Method */}
+          <div>
+            <label className="block text-xs font-extrabold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+              Wrap Method
+            </label>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              {WRAP_ORDER.map((method) => {
+                const active = wrapMethod === method;
+                return (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setWrapMethod(method)}
+                    className={`rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-colors active:scale-95 ${
+                      active
+                        ? 'border-orange-600 bg-orange-600 text-white'
+                        : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                    }`}
+                  >
+                    {WRAP_METHODS[method].label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Start Method (Cold Start vs Clean Smoke) */}
           <div>

@@ -1,11 +1,13 @@
 import {
   COOKER_PREHEAT_MINUTES,
   CUTS,
+  WRAP_METHODS,
   type CookerType,
   type CookStyle,
   type CutId,
   type MeatItem,
   type SmokerTemp,
+  type WrapMethod,
 } from '../engine/bbqMath';
 
 export interface SharedCookState {
@@ -15,6 +17,7 @@ export interface SharedCookState {
   serveInput: string;
   coldStart: boolean;
   cookStyle: CookStyle;
+  wrapMethod: WrapMethod;
   targetTotalHours: number;
 }
 
@@ -24,6 +27,7 @@ export function buildShareUrl(state: SharedCookState): string {
   url.searchParams.set('t', String(state.smokerTemp));
   url.searchParams.set('c', state.cookerType);
   url.searchParams.set('d', state.serveInput);
+  url.searchParams.set('w', state.wrapMethod);
   if (state.coldStart) {
     url.searchParams.set('cs', '1');
   }
@@ -78,6 +82,11 @@ export function parseShareUrl(): Partial<SharedCookState> | null {
   const dParam = params.get('d');
   if (dParam && !Number.isNaN(new Date(dParam).getTime())) {
     result.serveInput = dParam;
+  }
+
+  const wParam = params.get('w');
+  if (wParam && wParam in WRAP_METHODS) {
+    result.wrapMethod = wParam as WrapMethod;
   }
 
   result.coldStart = params.get('cs') === '1';

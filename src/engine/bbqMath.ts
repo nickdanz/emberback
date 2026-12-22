@@ -8,6 +8,17 @@ export type CutId =
 export type SmokerTemp = 225 | 250 | 275;
 export type CookerType = 'offset' | 'kettle' | 'pellet' | 'kamado';
 export type CookStyle = 'regular' | 'hot_and_fast' | 'dynamic';
+export type WrapMethod = 'foil_wrap' | 'butcher_paper' | 'foil_boat' | 'no_wrap';
+
+export const WRAP_METHODS: Record<
+  WrapMethod,
+  { label: string; shortLabel: string; multiplier: number }
+> = {
+  foil_wrap: { label: 'Foil Wrap (Fastest)', shortLabel: 'Foil Wrap', multiplier: 0.84 },
+  butcher_paper: { label: 'Butcher Paper', shortLabel: 'Butcher Paper', multiplier: 1.0 },
+  foil_boat: { label: 'Foil Boat', shortLabel: 'Foil Boat', multiplier: 1.06 },
+  no_wrap: { label: 'No Wrap (Slowest)', shortLabel: 'No Wrap', multiplier: 1.14 },
+};
 
 export interface MeatItem {
   id: string;
@@ -23,6 +34,7 @@ export interface CookInput {
   serveTime: Date;
   coldStart?: boolean;
   cookStyle?: CookStyle;
+  wrapMethod?: WrapMethod;
   dynamicPitTemp?: number;
 }
 
@@ -51,6 +63,7 @@ export interface CutConfig {
   minWeight: number;
   maxWeight: number;
   hasStall: boolean;
+  supportsWrap: boolean;
   stallTempF?: string;
   pullTempF: string;
   pullTempNum: number;
@@ -70,6 +83,7 @@ export const CUTS: Record<CutId, CutConfig> = {
     minWeight: 6,
     maxWeight: 22,
     hasStall: true,
+    supportsWrap: true,
     stallTempF: '~165°F',
     pullTempF: '~203°F (probe tender)',
     pullTempNum: 203,
@@ -87,6 +101,7 @@ export const CUTS: Record<CutId, CutConfig> = {
     minWeight: 4,
     maxWeight: 14,
     hasStall: true,
+    supportsWrap: true,
     stallTempF: '~165°F',
     pullTempF: '~203°F (bone pulls clean)',
     pullTempNum: 203,
@@ -104,6 +119,7 @@ export const CUTS: Record<CutId, CutConfig> = {
     minWeight: 1.5,
     maxWeight: 6,
     hasStall: false,
+    supportsWrap: true,
     pullTempF: '~198°F (passes bend test)',
     pullTempNum: 198,
     restMinutes: 20,
@@ -120,6 +136,7 @@ export const CUTS: Record<CutId, CutConfig> = {
     minWeight: 2,
     maxWeight: 10,
     hasStall: false,
+    supportsWrap: false,
     pullTempF: '~200°F (tender cubes)',
     pullTempNum: 200,
     restMinutes: 15,
@@ -136,6 +153,7 @@ export const CUTS: Record<CutId, CutConfig> = {
     minWeight: 1.5,
     maxWeight: 8,
     hasStall: false,
+    supportsWrap: false,
     pullTempF: '~160°F (carryover to 165°F)',
     pullTempNum: 160,
     restMinutes: 25,
@@ -220,6 +238,46 @@ function buildHourlySlice(
   return list;
 }
 
+function getStallWrapCopy(
+  wrapMethod: WrapMethod,
+  isFastBump: boolean,
+  bumpTemp: number
+): { title: string; detail: string } {
+  const bumpText = isFastBump ? ` & Bump Pit to ~${bumpTemp}°F` : '';
+
+  switch (wrapMethod) {
+    case 'foil_wrap':
+      return {
+        title: `Foil Wrap (Texas Crutch)${bumpText}`,
+        detail: isFastBump
+          ? `Wrap tight in heavy-duty foil and bump pit to ~${bumpTemp}°F to blast through the stall as fast as possible.`
+          : 'Wrap tight in heavy-duty foil to trap moisture and push through the stall quickly (bark will soften slightly).',
+      };
+    case 'foil_boat':
+      return {
+        title: `Foil Boat${bumpText}`,
+        detail: isFastBump
+          ? `Place meat in a tight foil boat (bottom & sides covered, top exposed) and bump pit to ~${bumpTemp}°F for crunchy top bark.`
+          : 'Cradle the bottom and sides in foil while leaving the top exposed—protects the bottom and keeps top bark crispy.',
+      };
+    case 'no_wrap':
+      return {
+        title: `Ride Out the Stall (No Wrap)${bumpText}`,
+        detail: isFastBump
+          ? `Leave unwrapped for maximum bark and bump pit to ~${bumpTemp}°F to help power through the stall.`
+          : 'Leave unwrapped for the firmest bark. Expect a longer stall here—spritz dry edges if needed and stay patient.',
+      };
+    case 'butcher_paper':
+    default:
+      return {
+        title: `Wrap in Butcher Paper${bumpText}`,
+        detail: isFastBump
+          ? `Wrap tight in unwaxed butcher paper and bump pit to ~${bumpTemp}°F to push through the stall while protecting bark.`
+          : 'Wrap tight in unwaxed butcher paper once bark is dark and set—breathes enough to preserve bark while speeding up the stall.',
+      };
+  }
+}
+
 export function generateReverseTimeline(input: CookInput): {
   steps: TimelineStep[];
   totalMinutes: number;
@@ -228,6 +286,9 @@ export function generateReverseTimeline(input: CookInput): {
 } {
   const cut = CUTS[input.cutId];
   const cooker = COOKER_PREHEAT_MINUTES[input.cookerType];
+  const wrapMethod: WrapMethod = input.wrapMethod ?? 'butcher_paper';
+  const wrapMultiplier = cut.supportsWrap ? WRAP_METHODS[wrapMethod].multiplier : 1.0;
+
   const isHotFast = input.cookStyle === 'hot_and_fast';
   const isDynamic = input.cookStyle === 'dynamic';
   const preheatMinutes = input.coldStart ? 0 : cooker.minutes;
@@ -240,18 +301,23 @@ export function generateReverseTimeline(input: CookInput): {
   if (isDynamic && input.dynamicPitTemp) {
     cookMinutes = Math.max(
       30,
-      Math.round(cut.baseCookMinutesAt250(clampedWeight) * pitTempToRatio(input.dynamicPitTemp))
+      Math.round(
+        cut.baseCookMinutesAt250(clampedWeight) *
+          wrapMultiplier *
+          pitTempToRatio(input.dynamicPitTemp)
+      )
     );
   } else if (isHotFast) {
-    cookMinutes = cut.hotAndFastCookMinutes(clampedWeight);
+    cookMinutes = Math.round(cut.hotAndFastCookMinutes(clampedWeight) * wrapMultiplier);
   } else {
     cookMinutes = Math.round(
-      cut.baseCookMinutesAt250(clampedWeight) * TEMP_MULTIPLIER[input.smokerTemp]
+      cut.baseCookMinutesAt250(clampedWeight) * TEMP_MULTIPLIER[input.smokerTemp] * wrapMultiplier
     );
   }
 
   const dynTemp = input.dynamicPitTemp ?? 250;
   const isFastDynamic = isDynamic && dynTemp >= 285;
+  const isFastBump = isHotFast || isFastDynamic;
   const bumpTemp = isDynamic ? Math.min(375, dynTemp + 25) : 325;
   const startPitTempLabel = isDynamic
     ? `~${dynTemp}°F`
@@ -291,18 +357,17 @@ export function generateReverseTimeline(input: CookInput): {
     const stallHour = totalCookHours * 0.55;
     const spritzTime = addMinutes(meatOnTime, Math.round(cookMinutes * 0.3));
     const stallTime = addMinutes(meatOnTime, Math.round(cookMinutes * 0.55));
+    const stallCopy = getStallWrapCopy(wrapMethod, isFastBump, bumpTemp);
 
     steps.push({
       id: 'spritz-check',
       time: spritzTime,
-      title:
-        isHotFast || isFastDynamic
-          ? `Bark Check & Hold ${startPitTempLabel}`
-          : 'First Bark & Spritz Check',
-      detail:
-        isHotFast || isFastDynamic
-          ? `Check color and spritz dry edges. Keep pit cruising at ${startPitTempLabel} to build bark quickly.`
-          : 'Check bark set and spritz dry edges if needed. Keep the lid closed as much as possible.',
+      title: isFastBump
+        ? `Bark Check & Hold ${startPitTempLabel}`
+        : 'First Bark & Spritz Check',
+      detail: isFastBump
+        ? `Check color and spritz dry edges. Keep pit cruising at ${startPitTempLabel} to build bark quickly.`
+        : 'Check bark set and spritz dry edges if needed. Keep the lid closed as much as possible.',
       targetTempF: estimateInternalRange(cut, 0.3),
       hourlyTemps: buildHourlySlice(cut, cookMinutes, 0, spritzHour),
     });
@@ -310,14 +375,8 @@ export function generateReverseTimeline(input: CookInput): {
     steps.push({
       id: 'stall-wrap',
       time: stallTime,
-      title:
-        isHotFast || isFastDynamic
-          ? `Wrap & Bump Pit to ~${bumpTemp}°F (Break the Stall)`
-          : 'Stall Zone / Wrap Window',
-      detail:
-        isHotFast || isFastDynamic
-          ? `Wrap tight in foil or butcher paper and increase pit temp to ~${bumpTemp}°F to push straight through the stall.`
-          : 'Expect internal temp to plateau here. Wrap in butcher paper or foil once bark is dark and set.',
+      title: stallCopy.title,
+      detail: stallCopy.detail,
       targetTempF: cut.stallTempF,
       hourlyTemps: buildHourlySlice(cut, cookMinutes, spritzHour, stallHour),
       isStall: true,
@@ -342,14 +401,12 @@ export function generateReverseTimeline(input: CookInput): {
     steps.push({
       id: 'pan-braise',
       time: braiseTime,
-      title:
-        isHotFast || isFastDynamic
-          ? `Pan Braise & Bump Pit to ~${bumpTemp}°F`
-          : 'Pan, Butter & Brown Sugar Braise',
-      detail:
-        isHotFast || isFastDynamic
-          ? `Transfer cubes to a foil pan with butter and brown sugar, cover tight, and bump pit to ~${bumpTemp}°F to render fast.`
-          : 'Transfer smoked cubes to a foil pan with butter, brown sugar, and a splash of sauce. Cover tight.',
+      title: isFastBump
+        ? `Pan Braise & Bump Pit to ~${bumpTemp}°F`
+        : 'Pan, Butter & Brown Sugar Braise',
+      detail: isFastBump
+        ? `Transfer cubes to a foil pan with butter and brown sugar, cover tight, and bump pit to ~${bumpTemp}°F to render fast.`
+        : 'Transfer smoked cubes to a foil pan with butter, brown sugar, and a splash of sauce. Cover tight.',
       targetTempF: estimateInternalRange(cut, 0.55),
       hourlyTemps: buildHourlySlice(cut, cookMinutes, 0, braiseHour),
     });
@@ -378,18 +435,13 @@ export function generateReverseTimeline(input: CookInput): {
     const glazeHour = totalCookHours * 0.85;
     const wrapTime = addMinutes(meatOnTime, Math.round(cookMinutes * 0.55));
     const glazeTime = addMinutes(meatOnTime, Math.round(cookMinutes * 0.85));
+    const ribWrapCopy = getStallWrapCopy(wrapMethod, isFastBump, bumpTemp);
 
     steps.push({
       id: 'rib-wrap',
       time: wrapTime,
-      title:
-        isHotFast || isFastDynamic
-          ? `Wrap & Bump Pit to ~${bumpTemp}°F`
-          : 'Check Bark / Optional Wrap',
-      detail:
-        isHotFast || isFastDynamic
-          ? `Wrap tight in foil with butter/spritz and bump pit temp to ~${bumpTemp}°F to tenderize fast.`
-          : 'Wrap in foil or butcher paper if color is where you want it, or keep running unwrapped.',
+      title: ribWrapCopy.title,
+      detail: ribWrapCopy.detail,
       targetTempF: estimateInternalRange(cut, 0.55),
       hourlyTemps: buildHourlySlice(cut, cookMinutes, 0, wrapHour),
     });
@@ -397,7 +449,7 @@ export function generateReverseTimeline(input: CookInput): {
     steps.push({
       id: 'rib-glaze',
       time: glazeTime,
-      title: 'Unwrap & Glaze',
+      title: wrapMethod === 'no_wrap' ? 'Glaze Ribs' : 'Unwrap & Glaze',
       detail: 'Brush with thin glaze and let tack up for the final 15–25 minutes.',
       targetTempF: estimateInternalRange(cut, 0.85),
       hourlyTemps: buildHourlySlice(cut, cookMinutes, wrapHour, glazeHour),
@@ -419,14 +471,12 @@ export function generateReverseTimeline(input: CookInput): {
     steps.push({
       id: 'mid-check',
       time: midCheck,
-      title:
-        isHotFast || isFastDynamic
-          ? `Mid-Cook Check & Bump to ~${bumpTemp}°F`
-          : 'Mid-Cook Temp & Color Check',
-      detail:
-        isHotFast || isFastDynamic
-          ? `Baste with butter and bump pit to ~${bumpTemp}°F. Watch internal temp closely so it does not overshoot.`
-          : 'No stall on poultry—watch temp closely so it does not overshoot.',
+      title: isFastBump
+        ? `Mid-Cook Check & Bump to ~${bumpTemp}°F`
+        : 'Mid-Cook Temp & Color Check',
+      detail: isFastBump
+        ? `Baste with butter and bump pit to ~${bumpTemp}°F. Watch internal temp closely so it does not overshoot.`
+        : 'No stall on poultry—watch temp closely so it does not overshoot.',
       targetTempF: estimateInternalRange(cut, 0.5),
       hourlyTemps: buildHourlySlice(cut, cookMinutes, 0, midHour),
     });
@@ -469,6 +519,7 @@ export function generateMasterTimeline(params: {
   serveTime: Date;
   coldStart?: boolean;
   cookStyle?: CookStyle;
+  wrapMethod?: WrapMethod;
   targetTotalHours?: number;
 }): {
   steps: TimelineStep[];
@@ -486,6 +537,7 @@ export function generateMasterTimeline(params: {
     serveTime,
     coldStart = false,
     cookStyle = 'regular',
+    wrapMethod = 'butcher_paper',
     targetTotalHours = 8,
   } = params;
   const cooker = COOKER_PREHEAT_MINUTES[cookerType];
@@ -497,7 +549,7 @@ export function generateMasterTimeline(params: {
     items.length > 0 ? items : [{ id: 'default', cutId: 'brisket' as CutId, weightLbs: 14 }];
   const isMulti = activeItems.length > 1;
 
-  // Solve Dynamic Pit Temp from the longest cut
+  // Solve Dynamic Pit Temp from the longest cut (including wrap multiplier)
   let calculatedPitTemp: number | undefined;
   let isUnrealistic = false;
   let warningMessage: string | undefined;
@@ -510,7 +562,8 @@ export function generateMasterTimeline(params: {
       const cut = CUTS[item.cutId];
       const safeW = Number.isFinite(item.weightLbs) ? item.weightLbs : cut.defaultWeight;
       const clampedW = Math.min(cut.maxWeight, Math.max(cut.minWeight, safeW));
-      const base = cut.baseCookMinutesAt250(clampedW);
+      const wrapMult = cut.supportsWrap ? WRAP_METHODS[wrapMethod].multiplier : 1.0;
+      const base = cut.baseCookMinutesAt250(clampedW) * wrapMult;
       if (base > anchorBase250) {
         anchorBase250 = base;
         anchorOverhead = preheatMinutes + cut.minRestMinutes + cut.sliceMinutes;
@@ -529,7 +582,7 @@ export function generateMasterTimeline(params: {
     }
 
     if (isUnrealistic) {
-      warningMessage = `Unrealistic cook — finishing in ~${targetTotalHours} hrs requires ~${calculatedPitTemp}°F+ pit temps (roasting, not smoking). Add more hours or choose a smaller cut.`;
+      warningMessage = `Unrealistic cook — finishing in ~${targetTotalHours} hrs requires ~${calculatedPitTemp}°F+ pit temps (roasting, not smoking). Add more hours, switch to Foil Wrap, or choose a smaller cut.`;
     } else if (calculatedPitTemp < 200) {
       warningMessage = `Very low pit temp (~${calculatedPitTemp}°F). Consider shortening your target time so the meat stays above 200°F and out of the food-safety danger zone.`;
     }
@@ -557,6 +610,7 @@ export function generateMasterTimeline(params: {
       serveTime,
       coldStart,
       cookStyle,
+      wrapMethod,
       dynamicPitTemp: calculatedPitTemp,
     });
 
@@ -611,10 +665,10 @@ export function generateMasterTimeline(params: {
 
   const baseSummary = summaryParts.join(' + ');
   const styleSuffix = isDynamic
-    ? ` (Dynamic ~${calculatedPitTemp}°F)`
+    ? ` (Dynamic ~${calculatedPitTemp}°F · ${WRAP_METHODS[wrapMethod].shortLabel})`
     : isHotFast
-      ? ' (Hot & Fast)'
-      : '';
+      ? ` (Hot & Fast · ${WRAP_METHODS[wrapMethod].shortLabel})`
+      : ` (${WRAP_METHODS[wrapMethod].shortLabel})`;
 
   return {
     steps: finalSteps,
